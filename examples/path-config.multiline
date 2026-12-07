@@ -1,0 +1,7 @@
+name=config
+prompt=config file
+type=path
+path-mode=file
+path-exist=must
+path-roots=.
+path-filter=*.toml,*.yaml

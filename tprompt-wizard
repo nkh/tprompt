@@ -1,0 +1,331 @@
+#!/bin/bash
+# tprompt-wizard — interactively author tprompt field-definition files
+# Artistic License 2.0
+set -eu
+
+VERSION=0.1.0
+PROG=tprompt-wizard
+
+die() { echo "$PROG: error: $*" >&2; exit 1; }
+msg() { echo "$*" >&2; }
+
+usage() {
+    cat <<'EOF'
+tprompt-wizard — build a tprompt field-definition file by answering questions
+
+Usage: tprompt-wizard [options]
+
+Options:
+  -o, --output FILE   write the definition file here (default: ask, or stdout if -)
+  -f, --format inline|multiline   format choice (default: ask)
+  -y, --yes           accept overwriting an existing output file without asking
+  --answers-from FILE  feed wizard answers from a file (testing / automation)
+  -h, --help          this help
+  -V, --version       version
+
+The wizard asks for fields one at a time until you say you are done. It never collects production secrets into sample values; it only records markers such as * or secret=1.
+
+See man tprompt-wizard and docs/mdbook for a full walkthrough.
+EOF
+}
+
+OUT=""
+FORMAT=""
+FORCE=0
+TW_ANSWERS_FROM=${TW_ANSWERS_FROM:-}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -h|--help) usage; exit 0 ;;
+        -V|--version) echo "$PROG $VERSION"; exit 0 ;;
+        -o|--output) [ $# -ge 2 ] || die "$1 needs a path"; OUT=$2; shift ;;
+        --output=*) OUT=${1#--output=} ;;
+        -f|--format) [ $# -ge 2 ] || die "$1 needs inline or multiline"; FORMAT=$2; shift ;;
+        --format=*) FORMAT=${1#--format=} ;;
+        -y|--yes) FORCE=1 ;;
+        --answers-from) [ $# -ge 2 ] || die "$1 needs a path"; TW_ANSWERS_FROM=$2; shift ;;
+        --answers-from=*) TW_ANSWERS_FROM=${1#--answers-from=} ;;
+        --) shift; break ;;
+        -*) die "unknown option: $1" ;;
+        *) die "unexpected argument: $1" ;;
+    esac
+    shift
+done
+
+case "$FORMAT" in
+    ''|inline|multiline) ;;
+    *) die "--format must be inline or multiline" ;;
+esac
+
+if [ -n "$TW_ANSWERS_FROM" ]; then
+    [ -f "$TW_ANSWERS_FROM" ] || die "answers file not found: $TW_ANSWERS_FROM"
+    exec 3< "$TW_ANSWERS_FROM" || die "cannot read $TW_ANSWERS_FROM"
+fi
+
+# Read a line from the terminal into REPLY; return 1 on EOF
+tw_read() {
+    prompt=$1
+    def=${2-}
+    if [ -n "$def" ]; then
+        printf '%s [%s]: ' "$prompt" "$def" >&2
+    else
+        printf '%s: ' "$prompt" >&2
+    fi
+    if [ -n "${TW_ANSWERS_FROM:-}" ]; then
+        if ! IFS= read -r REPLY <&3; then
+            return 1
+        fi
+        if [ -z "$REPLY" ] && [ -n "$def" ]; then
+            REPLY=$def
+        fi
+        return 0
+    fi
+    # Terminal: readline with default in the edit buffer
+    if [ -n "$def" ]; then
+        if ! IFS= read -r -e -i "$def" REPLY </dev/tty; then
+            return 1
+        fi
+    else
+        if ! IFS= read -r -e REPLY </dev/tty; then
+            return 1
+        fi
+    fi
+    return 0
+}
+
+tw_yesno() {
+    prompt=$1
+    def=${2:-y}
+    while :; do
+        tw_read "$prompt" "$def" || return 1
+        case "$REPLY" in
+            y|Y|yes|YES) return 0 ;;
+            n|N|no|NO) return 1 ;;
+            *) msg "Please answer y or n." ;;
+        esac
+    done
+}
+
+# Validate output key name
+tw_valid_name() {
+    case "$1" in
+        ''|*[!A-Za-z0-9_]*|[0-9]*) return 1 ;;
+        *) return 0 ;;
+    esac
+}
+
+# Escape nothing special for inline: reject pipes in values
+tw_no_pipe() {
+    case "$1" in
+        *'|'*) return 1 ;;
+        *) return 0 ;;
+    esac
+}
+
+BUFFER=""
+append() {
+    if [ -z "$BUFFER" ]; then
+        BUFFER=$1
+    else
+        BUFFER="$BUFFER
+$1"
+    fi
+}
+
+# --- format selection ---
+if [ -z "$FORMAT" ]; then
+    msg "Field definition format:"
+    msg "  1) inline     — one line per field: name|prompt|default[|values]"
+    msg "  2) multiline  — key=value blocks (file only for tprompt)"
+    tw_read "Choose format" "1" || exit 1
+    case "$REPLY" in
+        1|inline) FORMAT=inline ;;
+        2|multiline) FORMAT=multiline ;;
+        *) die "unknown format choice: $REPLY" ;;
+    esac
+fi
+
+# --- optional starter recipe ---
+msg ""
+msg "Starter (optional):"
+msg "  1) blank"
+msg "  2) ssh-like (user, host, port)"
+msg "  3) git-log-like (since, author, path)"
+STARTER=blank
+if tw_read "Starter" "1"; then
+    case "$REPLY" in
+        1|blank) STARTER=blank ;;
+        2|ssh*) STARTER=ssh ;;
+        3|git*) STARTER=git ;;
+    esac
+fi
+
+# Seed field queue via a temp list of names to pre-offer
+SEED_NAMES=""
+case "$STARTER" in
+    ssh) SEED_NAMES="user host port" ;;
+    git) SEED_NAMES="since author path" ;;
+esac
+
+FIELD_N=0
+
+add_field_interactive() {
+    seed_name=${1-}
+    FIELD_N=$((FIELD_N + 1))
+    msg ""
+    msg "—— Field $FIELD_N ——"
+
+    # name
+    while :; do
+        tw_read "Field name (output key)" "$seed_name" || return 1
+        NAME=$REPLY
+        if tw_valid_name "$NAME"; then
+            break
+        fi
+        msg "Use a name matching [A-Za-z_][A-Za-z0-9_]*"
+    done
+
+    tw_read "Prompt text" "$NAME" || return 1
+    PROMPT=$REPLY
+    if ! tw_no_pipe "$PROMPT"; then
+        die "prompt cannot contain | in inline format; use multiline format for rich text"
+    fi
+
+    SECRET=0
+    REQUIRED=0
+    if tw_yesno "Secret (hidden typing)?" "n"; then SECRET=1; fi
+    if tw_yesno "Required (empty answer fails)?" "n"; then REQUIRED=1; fi
+
+    tw_read "Default value (empty allowed)" "" || return 1
+    DEFAULT=$REPLY
+    if [ "$FORMAT" = inline ] && ! tw_no_pipe "$DEFAULT"; then
+        die "default cannot contain | in inline format"
+    fi
+
+    VALUES=""
+    if tw_yesno "Values list (fixed choices)?" "n"; then
+        tw_read "Comma-separated choices" "" || return 1
+        VALUES=$REPLY
+        if [ "$FORMAT" = inline ] && ! tw_no_pipe "$VALUES"; then
+            die "choices cannot contain | in inline format"
+        fi
+    fi
+
+    VALIDATE=""
+    PREVIEW=""
+    MULTILINE=0
+    SENTINEL="."
+    DEFAULT_ENV=""
+    HINT=""
+
+    if tw_yesno "Advanced options for this field?" "n"; then
+        tw_read "Validation regex (POSIX ERE, empty to skip)" "" || return 1
+        VALIDATE=$REPLY
+        if [ -n "$VALUES" ] || [ "$FORMAT" = inline ]; then
+            tw_read "fzf preview command (use {} for the item, empty to skip)" "" || return 1
+            PREVIEW=$REPLY
+        fi
+        if [ "$FORMAT" = multiline ]; then
+            if tw_yesno "Multiline body input?" "n"; then
+                MULTILINE=1
+                tw_read "Sentinel line" "." || return 1
+                SENTINEL=$REPLY
+            fi
+            tw_read "default-env variable name (empty to skip)" "" || return 1
+            DEFAULT_ENV=$REPLY
+            tw_read "Hint text (empty to skip)" "" || return 1
+            HINT=$REPLY
+        fi
+    fi
+
+    # Emit one field into BUFFER
+    if [ "$FORMAT" = inline ]; then
+        n=$NAME
+        [ "$SECRET" = 1 ] && n="*$n"
+        [ "$REQUIRED" = 1 ] && n="!$n"
+        # If both, user might want *! — apply required then secret left of name is fine as *! or !*
+        if [ "$SECRET" = 1 ] && [ "$REQUIRED" = 1 ]; then
+            n="*!${NAME}"
+        elif [ "$SECRET" = 1 ]; then
+            n="*${NAME}"
+        elif [ "$REQUIRED" = 1 ]; then
+            n="!${NAME}"
+        else
+            n=$NAME
+        fi
+        line="${n}|${PROMPT}|${DEFAULT}"
+        [ -n "$VALUES" ] && line="${line}|${VALUES}"
+        [ -n "$VALIDATE" ] && line="${line}|qr:${VALIDATE}"
+        [ -n "$PREVIEW" ] && line="${line}|pv:${PREVIEW}"
+        append "$line"
+    else
+        [ "$FIELD_N" -gt 1 ] && append ""
+        append "name=$NAME"
+        append "prompt=$PROMPT"
+        [ -n "$DEFAULT" ] && append "default=$DEFAULT"
+        [ -n "$VALUES" ] && append "values=$VALUES"
+        [ "$SECRET" = 1 ] && append "secret=1"
+        [ "$REQUIRED" = 1 ] && append "required=1"
+        [ -n "$VALIDATE" ] && append "validate=$VALIDATE"
+        [ -n "$PREVIEW" ] && append "preview=$PREVIEW"
+        [ "$MULTILINE" = 1 ] && append "multiline=1" && append "sentinel=$SENTINEL"
+        [ -n "$DEFAULT_ENV" ] && append "default-env=$DEFAULT_ENV"
+        [ -n "$HINT" ] && append "hint=$HINT"
+    fi
+    return 0
+}
+
+# Run seed names first as optional accept/skip
+for sn in $SEED_NAMES; do
+    if tw_yesno "Add suggested field '$sn'?" "y"; then
+        add_field_interactive "$sn" || exit 1
+    fi
+done
+
+# Free fields until done
+while :; do
+    if [ "$FIELD_N" -eq 0 ]; then
+        add_field_interactive "" || exit 1
+    else
+        if tw_yesno "Add another field?" "y"; then
+            add_field_interactive "" || exit 1
+        else
+            break
+        fi
+    fi
+done
+
+[ "$FIELD_N" -gt 0 ] || die "no fields defined"
+
+msg ""
+msg "—— Generated ($FORMAT) ——"
+printf '%s\n' "$BUFFER" >&2
+msg "——————"
+
+# Output path
+if [ -z "$OUT" ]; then
+    tw_read "Write to file (or - for stdout)" "-" || exit 1
+    OUT=$REPLY
+fi
+
+if [ "$OUT" = "-" ]; then
+    printf '%s\n' "$BUFFER"
+    exit 0
+fi
+
+if [ -e "$OUT" ] && [ "$FORCE" != 1 ]; then
+    if ! tw_yesno "File $OUT exists. Overwrite?" "n"; then
+        die "not overwriting $OUT"
+    fi
+fi
+
+# atomic-ish write
+tmp=$(mktemp "${TMPDIR:-/tmp}/tpw.XXXXXX") || die "mktemp failed"
+printf '%s\n' "$BUFFER" > "$tmp"
+mv "$tmp" "$OUT"
+msg "Wrote $OUT ($FIELD_N field(s), $FORMAT format)."
+case "$FORMAT" in
+    inline) msg "Try: tprompt --inline-specification $OUT" ;;
+    multiline) msg "Try: tprompt --multiline-specification $OUT" ;;
+esac
+exit 0

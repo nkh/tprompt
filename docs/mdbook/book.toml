@@ -1,0 +1,16 @@
+[book]
+title = "tprompt — fill in the blanks"
+description = "A practical guide to tprompt: interactive prompts, templates, and automation-friendly field specs."
+authors = ["tprompt contributors"]
+language = "en"
+src = "src"
+
+[build]
+build-dir = "book"
+
+[output.html]
+default-theme = "navy"
+preferred-dark-theme = "navy"
+git-repository-url = "https://github.com/nkh/tprompt"
+edit-url-template = "https://github.com/nkh/tprompt/edit/master/docs/mdbook/{path}"
+site-url = "/tprompt/"

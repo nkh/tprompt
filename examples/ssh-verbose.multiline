@@ -1,0 +1,11 @@
+name=user
+prompt=ssh user
+default=root
+
+name=host
+prompt=host name
+required=1
+
+name=port
+prompt=ssh port (empty to omit)
+default=

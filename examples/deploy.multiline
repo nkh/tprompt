@@ -1,0 +1,13 @@
+name=!env
+prompt=environment
+values=dev,staging,prod
+required=1
+
+name=host
+prompt=deploy host
+required=1
+
+name=*token
+prompt=deploy token
+secret=1
+required=1

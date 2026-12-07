@@ -1,0 +1,3 @@
+# used by the mdbook env / answers chapters
+APP_HOME|application home|/opt/app
+APP_USER|run as user|app

@@ -1,0 +1,3 @@
+user|ssh user|root
+host|host name|
+port|ssh port (empty to omit)|
