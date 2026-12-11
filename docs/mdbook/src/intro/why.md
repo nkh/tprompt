@@ -13,7 +13,7 @@ tprompt is a middle path: one small command that knows how to ask, how to defaul
 On success, tprompt exits 0 and writes the result only on stdout. On cancel or error, it exits non-zero and writes **nothing** on stdout. That single rule lets a shell script do:
 
 ```sh
-cmd=$(tprompt --command-file run.command --compact-from fields.compact) || exit 1
+cmd=$(tprompt --command-file run.command --inline-specification fields.inline) || exit 1
 # only reached if the user finished the form
 ```
 

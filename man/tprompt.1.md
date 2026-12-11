@@ -52,6 +52,11 @@ Grouped below. Long options that take a value also accept --name=value form wher
 
 ### Field definition sources
 
+Positional inline fields, `--inline-specification`, `--multiline-specification`,
+`--command-args` (repeatable multiline files for use with `--command`; same format
+as `--multiline-specification`), or auto fields from `--command` placeholders.
+
+
 --inline-specification FILE
 : Read inline field definitions from FILE (one per line, # comments allowed). Cannot combine with positional fields or --multiline-specification.
 
@@ -124,6 +129,25 @@ Grouped below. Long options that take a value also accept --name=value form wher
 
 --print-spec, --completion bash, -h, -V
 : Debug normalized fields, emit bash completion, help, version.
+
+
+### Display
+
+`--color`, `--label-color`, `--default-color`, `--theme`, `--header`, `--default-marker`,
+`--required-prefix`, `--required-suffix`, `--required-default` (if suffix unset, use ` (required)`),
+`--choice-color` (colour for numbered-picker choice lines).
+
+### Diagnostics
+
+`--error-message` — print error and cancel diagnostics on stderr (default: silent, exit code only).
+Messages are prefixed with `tprompt: `.
+
+### Command rendering
+
+`--command` / `--command-file` — render a template after collection.
+`--command-args FILE` — repeatable; each file is multiline field specs (same grammar as
+`--multiline-specification`) used to define fields for the template.
+`--shell-quote` — pass each substituted value through `printf %q` so the result is safer to eval.
 
 ## EXIT STATUS
 

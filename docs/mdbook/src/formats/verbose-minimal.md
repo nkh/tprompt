@@ -28,4 +28,4 @@ A block that never sets `name=` is ignored (no field emitted). Without a name, t
 
 ## When minimal is enough
 
-Verbose minimal blocks match compact free-text fields but sit in a file that can grow attributes later without rewriting every caller’s command line.
+Verbose minimal blocks match inline free-text fields but sit in a file that can grow attributes later without rewriting every caller’s command line.

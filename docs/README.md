@@ -13,3 +13,5 @@
 Man pages live under man/.
 
 - [Path input design analysis](path-input-design.md)
+
+- [Exploring tprompt (new / competent / power user)](explore-tprompt.md)

@@ -3,11 +3,11 @@
 Requires bash (not plain POSIX sh). Interactive non-secret input uses readline (`read -e`); defaults are placed in the edit buffer when present. Secrets echo `*` per character and do not use readline.
 
 
-tprompt collects named inputs and prints name=value lines, JSON, shell export lines, or a filled command template. Version 0.5.0.
+tprompt collects named inputs and prints name=value lines, JSON, shell export lines, or a filled command template. Version 0.8.4.
 
 ## Synopsis
 
-    tprompt [options] [compact-spec ...]
+    tprompt [options] [inline-field ...]
 
 ## Spec sources (stdin is never used for specs)
 
@@ -18,7 +18,7 @@ tprompt collects named inputs and prints name=value lines, JSON, shell export li
 | Verbose from a file | --multiline-specification <file> only |
 | Auto from a template | --command/--command with {{placeholders}} and no explicit specs |
 
-See docs/spec-forms.md for the full compact and verbose field reference.
+See docs/spec-forms.md for the full inline and multiline field reference.
 
 ## Answer sources (stdin is never used for answers)
 
@@ -29,7 +29,8 @@ See docs/spec-forms.md for the full compact and verbose field reference.
 
 ### --answers-from rules
 
-One line per field, same order as the resolved specs. An empty line uses the default (required fields still fail if the resulting value is empty). Too few lines is an error. Too many lines is an error. Values-list fields take the line verbatim (no picker UI). Multiline fields read lines until the sentinel (default .) appears as a whole line.
+One line per field, same order as the resolved specs. An empty line uses the default (required fields still fail if the resulting value is empty). Too few lines is an error. Too many lines is an error. Values-list fields take the line verbatim (no picker UI). Multiline fields read lines until the sentinel (default .) appears as a whole line.  
+`/dev/null` (or any readable empty/character device) is accepted and means “use every default”.
 
 ## Options (grouped)
 
@@ -50,11 +51,22 @@ One line per field, same order as the resolved specs. An empty line uses the def
 
 ### Spec and answer files
 
---inline-specification <file> — compact specs from file.
+--inline-specification <file> — inline specs from file.
 --multiline-specification <file> — verbose specs from file.
 --answers-from <file> — non-interactive answers.
 
 ### Picker
+
+| Capability | fzf | numbered (`--no-fzf` / `--picker numbered`) |
+| --- | --- | --- |
+| Filter while typing | yes | no |
+| Multi-select (`--multi`) | yes | yes (indices and/or literal values) |
+| Preview (`pv:` / `preview=`) | yes | ignored |
+| Retry after validation failure | yes | yes |
+| Cancel (Esc / empty / EOF) | yes | yes |
+| Prompt / label colour | yes | yes |
+| Choice-line colour (`--choice-color` / `cc:`) | n/a (fzf draws its own UI) | yes when colour is on |
+| `--key-help` | yes | limited |
 
 --picker fzf|numbered|<cmd> — values-list UI; default fzf when installed.
 --no-fzf — force numbered.
@@ -63,10 +75,12 @@ One line per field, same order as the resolved specs. An empty line uses the def
 
 ### Display
 
---color[=always|auto|never] — colourize labels and defaults on stderr (default auto).
+--color[=always|auto|never] — colourize labels and defaults on stderr (default auto). Also colours the prompt line of the numbered picker (`--no-fzf` / `--picker numbered`).
 --label-color <spec> / --default-color <spec> / --theme <name> — colour configuration (themes: default, dark, light, high-contrast).
 --header <text> / --header-file <path> — banner before the first prompt.
 --default-marker <fmt> — printf-style marker for the default value in the prompt; must contain %s; default is [%s]. Example: --default-marker '«%s»'.
+--required-prefix <str> / --required-suffix <str> — strings wrapped around the prompt of **required** fields (`!name` or `required=1`). May contain ANSI escape codes.
+--required-default — if `--required-suffix` is not set, set it to ` (required)` so required fields show e.g. `hostname (required)`.
 
 ### Validation and input kinds
 
@@ -83,7 +97,36 @@ Default: name=value lines on stdout.
 --json — JSON Lines objects with name and value.
 --json-array — one JSON array of those objects.
 --env — one export name='value' line per field with single-quote escaping safe for shell eval.
---command <str> / --command <str> — render a template after collection (aliases). --command-file / --command-file read the string from a file. Tokens: {{name}} always; {{?name}} only if non-empty; {{?name flag}} flag+value only if non-empty; {{{{ literal {{. Mutually exclusive with --json and --env. If no specs are given, placeholders become compact fields automatically (name used as the prompt label).
+--command <str> / --command-file <file> / --command-args <file> — render a template after collection. Tokens: {{name}} always; {{?name}} only if non-empty; {{?name flag}} flag+value only if non-empty; {{{{ literal {{. Mutually exclusive with --json and --env. If no specs are given, placeholders become inline fields automatically (name used as the prompt label). Values are substituted raw (for human review).  
+--shell-quote — with --command, pass each substituted value through `printf %q` so the rendered string is safe to eval. Without this flag the output stays byte-identical to today.
+
+#### `--command-args` and `--multiline-specification` share one file format
+
+Both options accept the **same multiline field-spec grammar** (`key=value` blocks separated by blank lines; see `docs/spec-forms.md`). The same parser (`tp_parse_c`) reads both. A `.fields` file is not a special format.
+
+| Option | File format | What the file is for |
+| --- | --- | --- |
+| `--multiline-specification FILE` | multiline | Defines the fields to ask, one after another; output is `name=value` (or `--json` / `--env`) |
+| `--command-args FILE` (repeatable) | multiline (identical) | Defines the fields `--command` needs to fill `{{…}}` tokens; output is the rendered command string |
+
+So the difference is **purpose and output shape**, not syntax:
+
+```sh
+# same file, two roles
+tprompt --multiline-specification same.fields
+# → host=localhost
+#   user=root
+
+tprompt --command 'ssh {{user}}@{{host}}' --command-args same.fields
+# → ssh root@localhost
+```
+
+`--command-args` may be repeated; files are concatenated in order. Inline fields on the command line are still allowed: they are collected first, then each `--command-args` file is appended.
+
+```sh
+tprompt --command 'echo hello {{first_name}} {{name}}' \
+  --command-args person.fields --command-args extra.fields
+```
 
 ### Persistence
 
@@ -107,10 +150,17 @@ Default: name=value lines on stdout.
 
 Empty optional values are how optional CLI flags disappear. Example: git log {{?since --since=}} --oneline becomes git log --since=2024-01-01 --oneline when since is set, and git log  --oneline when since is empty.
 
-## Exit status
+## Exit status and error messages
 
 0 — success.
 1 — cancel, usage error, validation/required failure, or answers-from shape error.
+130 — interrupted by Ctrl-C / SIGTERM / SIGHUP.
+
+By default a non-zero exit is silent on stderr (empty stdout, exit code only).  
+Pass **--error-message** to also print a diagnostic on stderr. Every such message is prefixed with `tprompt: ` (for example `tprompt: error: no specs: …`, `tprompt: error: answers-from: no answer for 'b' (too few lines)`, or `tprompt: cancelled: user cancelled`).
+
+Cancel covers Esc in a picker, EOF on a prompt, and Ctrl-C (exit 130).  
+This keeps the common “check the exit code only” contract while still giving callers an opt-in way to surface the exact problem.
 
 ## Environment
 

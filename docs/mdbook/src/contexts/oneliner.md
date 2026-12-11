@@ -13,4 +13,4 @@ eval "$(tprompt --env 'APP_HOME|home|/opt/app')"
 cd "$APP_HOME"
 ```
 
-When the one-liner grows past a few fields, move the specs into `examples/` or another file and switch to `--compact-from` so the alias stays readable.
+When the one-liner grows past a few fields, move the specs into `examples/` or another file and switch to `--inline-specification` so the alias stays readable.

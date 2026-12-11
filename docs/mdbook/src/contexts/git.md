@@ -8,7 +8,7 @@ Build a `git log` command where `--since`, `--author`, and a path limit are opti
 
 ## Field definitions (inline format file)
 
-File `examples/git-log.compact`:
+File `examples/git-log.inline`:
 
 ```text
 since|only commits after date (blank for all)|
@@ -39,7 +39,7 @@ Token meanings:
 ## Why two options appear together
 
 ```sh
-tprompt --inline-specification examples/git-log.compact \
+tprompt --inline-specification examples/git-log.inline \
   --command-file examples/git-log.command
 ```
 
@@ -85,7 +85,7 @@ Alice
 (The third line is empty so `path` takes its default `.`.)
 
 ```sh
-tprompt --inline-specification examples/git-log.compact \
+tprompt --inline-specification examples/git-log.inline \
   --answers-from examples/git-log.answers \
   --command-file examples/git-log.command
 ```

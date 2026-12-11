@@ -8,7 +8,7 @@ tprompt 'host|host to probe|localhost'
 
 ## What happens
 
-1. tprompt parses one compact field: name `host`, prompt `host to probe`, default `localhost`.
+1. tprompt parses one inline field: name `host`, prompt `host to probe`, default `localhost`.
 2. Because no `--answers-from` was given, it prompts on the terminal.
 3. stderr shows the label and default marker.
 4. When you confirm a value, stdout prints `host=VALUE` and the process exits 0.

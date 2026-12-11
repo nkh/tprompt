@@ -1,7 +1,7 @@
 # With ssh
 
 ```sh
-tprompt --compact-from examples/ssh.compact \
+tprompt --inline-specification examples/ssh.inline \
   --command-file examples/ssh.command
 ```
 
@@ -10,7 +10,7 @@ tprompt --compact-from examples/ssh.compact \
 Non-interactive:
 
 ```sh
-tprompt --compact-from examples/ssh.compact \
+tprompt --inline-specification examples/ssh.inline \
   --answers-from examples/ssh.answers \
   --command-file examples/ssh.command
 ```

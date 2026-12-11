@@ -4,7 +4,7 @@ This chapter is deliberately blunt. tprompt helps you *type* secrets more safely
 
 ## What secret mode actually does
 
-In compact form, a leading `*` on the field name marks a secret (`*pw|Password|`). In verbose form, `secret=1` does the same. While the user types, the terminal echo is disabled so the characters do not appear on the screen.
+In inline form, a leading `*` on the field name marks a secret (`*pw|Password|`). In verbose form, `secret=1` does the same. While the user types, the terminal echo is disabled so the characters do not appear on the screen.
 
 The `*` is stripped from the output key. The value is still the real secret string.
 

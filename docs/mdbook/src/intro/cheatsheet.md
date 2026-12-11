@@ -2,7 +2,7 @@
 
 Keep this page for copy-paste. Deeper explanations live in the linked chapters.
 
-## Compact one-liners
+## Inline one-liners
 
 ```sh
 tprompt 'host|host|localhost'
@@ -17,15 +17,15 @@ tprompt 'port|port|22|qr:^[0-9]+$'
 ```sh
 tprompt --command 'ssh {{?port -p }} {{user}}@{{host}}'
 tprompt --command 'git log {{?since --since=}} --oneline'
-tprompt --command-file examples/ssh.command --compact-from examples/ssh.compact
+tprompt --command-file examples/ssh.command --inline-specification examples/ssh.inline
 ```
 
 ## Files and automation
 
 ```sh
-tprompt --compact-from fields.txt
+tprompt --inline-specification fields.txt
 tprompt --verbose-from fields.verbose
-tprompt --compact-from fields.txt --answers-from answers.txt --env
+tprompt --inline-specification fields.txt --answers-from answers.txt --env
 ```
 
 ## Output shapes

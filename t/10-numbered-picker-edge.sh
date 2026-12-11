@@ -1,9 +1,10 @@
 #!/bin/sh
 . "$(dirname "$0")/helpers.sh"
 
-# empty answers file is an error (too few lines)
+# empty answers file (or /dev/null) → use defaults
 tp_run_ans '' 'p|p|x|a,b,c'
-tp_rc "answers-from empty file errors" 1 "$TP_LAST_RC"
+tp_eq "answers-from empty file uses default" "p=x" "$TP_OUT"
+tp_rc "answers-from empty file rc" 0 "$TP_LAST_RC"
 
 # empty line uses default
 tp_run_ans '

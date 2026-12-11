@@ -1,90 +1,136 @@
-# tprompt-spec-forms 1
+# tprompt-spec-forms
 
 ## NAME
 
-tprompt-spec-forms - input specification formats for tprompt (compact and verbose)
+tprompt-spec-forms — input specification formats for tprompt (**inline** and **multiline**)
 
 ## DESCRIPTION
 
-tprompt accepts field definitions in exactly two formats: compact and verbose. This page is the authoritative grammar for those formats. For command-line flags and runtime behaviour see tprompt(1).
+tprompt accepts field definitions in two formats:
 
-A run must get its field list from one source only:
+1. **Inline** — one field per line (or per CLI argument), pipe-separated positionals plus optional tags.
+2. **Multiline** — `key=value` blocks separated by blank lines (file only).
 
-- one or more compact specs as positional arguments on the command line, or
-- a compact file via --inline-specification PATH, or
-- a verbose file via --multiline-specification PATH, or
-- auto-generated compact specs from {{placeholders}} when --command / --command is used with no explicit specs.
+After parsing, both produce the same internal field records. Answers, history, validation, and output modes do not depend on which format declared the field.
 
-Mixing compact positionals with --inline-specification is an error. Mixing any compact source with --multiline-specification is an error. Specs are never read from stdin.
+### Where specs may come from
 
-After parsing, both formats produce the same internal field records. Answers, history, validation, and output modes do not depend on which format declared the field.
+| Source | Format | Notes |
+| --- | --- | --- |
+| Positional CLI arguments | inline | One field per argument |
+| `--inline-specification FILE` | inline | One field per non-empty, non-`#` line |
+| `--multiline-specification FILE` | multiline | One document; fields asked in order; typical output `name=value` / JSON / env |
+| `--command-args FILE` (repeatable) | multiline (**same grammar and parser**) | Concatenated in order; fields needed by `--command` to fill `{{…}}` |
+| `--command` with no explicit fields | auto inline | One free-text field per `{{placeholder}}` |
 
-## COMPACT FORMAT
+**`--command-args` vs `--multiline-specification`:** the file format is identical (multiline `key=value` blocks). Both are parsed by the same code path. The only difference is role: `--multiline-specification` declares the run’s field list for normal collection/output; `--command-args` declares field lists used with `--command` (and may appear more than once so specs can be split across files). A `.fields` file is not a third format.
+
+You may combine **inline positionals** with **`--command-args`** (inline fields first, then each `--command-args` file in order).  
+Mixing `--inline-specification` with positionals is an error. Mixing `--inline-specification` with `--multiline-specification` is an error. Specs are never read from stdin.
+
+## INLINE FORMAT
 
 ### Line syntax
 
-A compact spec is a single line of text. Fields on the line are separated by the pipe character |. There is no quoting mechanism: a literal | cannot appear inside a field value.
+An inline spec is a single line of text. Pieces are separated by `|`. There is no quoting: a literal `|` cannot appear inside a piece.
 
-    name|prompt|default
-    name|prompt|default|values
+```text
+name|prompt|default
+name|prompt|default|values
+name|prompt|default|values|qr:^…$|ve:msg|rt:2
+```
 
-Empty fields are allowed. Trailing pipes may produce empty trailing fields. Leading and trailing whitespace inside a field is kept as typed (trimming of answers is a runtime option, not a spec-parse step).
+Empty pieces are allowed. Trailing pipes may produce empty trailing fields. Whitespace inside a piece is kept as typed (answer trimming is a runtime option).
 
-When the line comes from --inline-specification:
+When the line comes from `--inline-specification`:
 
 - empty lines are ignored
-- lines whose first character is # are ignored (full-line comments only)
-- every other non-empty line is one compact spec
+- lines whose first character is `#` are ignored (full-line comments only)
+- every other non-empty line is one inline field
 
-When the line comes from the command line, the entire argument is one compact spec (the shell has already done its own quoting).
+When the line is a CLI argument, the entire argument is one inline field (the shell has already done its quoting).
 
 ### How the line is scanned
 
-The line is split on every |. Each resulting piece is classified as follows:
+The line is split on every `|`. Each piece is either a **tag** (does not consume a positional slot) or the next **positional** (name → prompt → default → values).
 
-1. If the piece begins with the three characters qr:, the rest of the piece is the validation regex for this field. The piece does not occupy a positional slot.
-2. Else if the piece begins with the three characters nh: (or hi:0) disables per-field history for this field; hi:1 re-enables it. pv:, the rest of the piece is the fzf preview command for this field. The piece does not occupy a positional slot.
-3. Otherwise the piece is the next positional field in order: first positional is name, second is prompt, third is default, fourth is values. Positional pieces after the fourth are ignored.
+#### Positional pieces
 
-qr: and pv: may appear in any slot among the pipe-separated pieces. Only the first qr: and the first pv: on the line are used if several are present.
+| # | Role | Notes |
+| --- | --- | --- |
+| 1 | **name** | Output key. Leading `*` = secret, `!` = required (stripped from the key; may combine as `*!` / `!*`) |
+| 2 | **prompt** | Label shown on stderr; may be empty; `$VAR` / `${VAR}` expanded |
+| 3 | **default** | Used on empty answer when not required; `file:` / `file:TEXT` → editor mode; env-expanded |
+| 4 | **values** | Comma-separated choices → picker UI; `-` or empty → free text; env-expanded |
 
-### Positional field 1: name
+#### Tag pieces (any order, any position among the `|` pieces)
 
-Required for a useful field (an empty name still produces a record but is not useful as an output key).
+| Tag | Meaning | Multiline equivalent |
+| --- | --- | --- |
+| `qr:RE` | POSIX ERE validation (overrides global `--validate`) | `validate=` |
+| `ve:MSG` | Message when validation fails | `validate-error=` |
+| `rt:N` or `retry:N` | Per-field retry count (interactive) | `retry=` |
+| `lc:SPEC` | Label colour for this field | `label-color=` |
+| `dc:SPEC` | Default-hint colour for this field | `default-color=` |
+| `tr:0` / `tr:1` | Trim off / on for this field | `trim=` |
+| `ml:1` or `multiline` | Multiline input | `multiline=1` |
+| `sn:STR` | Multiline sentinel line | `sentinel=` |
+| `multi` or `mu:1` | Multi-select on the values list | `multi=1` |
+| `pv:CMD` | fzf `--preview` command (`{}` = current item) | `preview=` |
+| `nh:` or `hi:0` | Disable per-field history | `history=0` |
+| `hi:1` | Enable per-field history | `history=1` |
+| `pathfile` | Path field, files only | `type=path` + `path-mode=file` |
+| `pathdir` | Path field, directories only | `type=path` + `path-mode=dir` |
+| `type:path` | Path field, any node | `type=path` |
+| `pe:MODE` | Path existence constraint | `path-exist=` |
+| `pr:ROOTS` | Path roots | `path-roots=` |
+| `pf:FILTER` | Path filter | `path-filter=` |
+| `pc:CMD` | External path picker command | `path-picker=external` + `path-command=` |
+| `pathmulti` | Multi path select | `path-multi=1` |
 
-After the raw name is taken, leading marker characters are stripped in a loop:
+Colour `SPEC` is the same language as `--label-color` (e.g. `bold red`, `1;31`).
 
-- * sets secret mode (hidden typing). The character is removed from the stored name.
-- ! sets required mode (empty answer is an error even if a default exists). The character is removed from the stored name.
+### Name markers
 
-Markers may repeat and combine, for example *!, !*, **, or !!. Each leading * or ! is consumed until the name no longer starts with either character. The stored output key is the name after stripping.
+```text
+host       → name host
+*pw        → name pw, secret
+!host      → name host, required
+*!token    → name token, secret and required
+```
 
-Examples:
+### Examples
 
-    host          -> name host
-    *pw           -> name pw, secret
-    !host         -> name host, required
-    *!token       -> name token, secret and required
-    !*token       -> name token, secret and required
+```text
+# free text with default
+host|hostname|localhost
 
-### Positional field 2: prompt
+# required secret
+*!token|API token|
 
-Label shown to the user on stderr. May be empty. Subject to environment expansion (see below).
+# values list (picker)
+mode|mode|auto|always,auto,never
 
-### Positional field 3: default
+# validate + custom message + retries
+port|port|22|qr:^[0-9]+$|ve:digits only|rt:2
 
-Value used when the user submits an empty answer and the field is not required. Also used as the starting content for editor mode. Subject to environment expansion.
+# colours and multi-select
+tags|tags||red,green,blue|multi|lc:bold cyan
 
-If the default begins with the five characters file:, the field is an editor field:
+# multiline body
+body|commit body||ml:1|sn:.
 
-- file: alone -> open the editor on an empty temp file
-- file:TEXT -> open the editor on a temp file pre-filled with TEXT
+# path file under a root
+cfg|config file||pathfile|pr:/etc|pe:existing
 
-With --answers-from, the editor is not opened; the answer line is used as the value.
+# with --command
+tprompt --command 'ssh {{user}}@{{host}}' \
+  'user|user|root' 'host|host|localhost|qr:^[A-Za-z0-9._-]+$'
+```
 
-### Positional field 4: values
+### Environment expansion
 
-Optional. If present and not empty and not a single dash -, the field is a values-list (picker) instead of free text. The string is a comma-separated list of choices. There is no escape for a literal comma inside a choice. Subject to environment expansion.
+After classification, **prompt**, **default**, and **values** are scanned for `$VAR` and `${VAR}` (process environment at normalize time). Unknown variables become empty. Expansion does not apply to **name** or to the text inside tag prefixes (`qr:`, `ve:`, …).
 
 ### Prefix field qr:REGEX
 
@@ -94,7 +140,7 @@ POSIX extended regular expression. After the answer is read (and trimmed if trim
 
 Preview command for fzf only. When the picker is fzf, COMMAND is passed to fzf as --preview. The substring {} is the current highlighted item (fzf convention). When the picker is numbered or fzf is absent, pv: is ignored.
 
-### Environment expansion (compact)
+### Environment expansion (inline)
 
 After the line is split and classified, the prompt, default, and values strings are scanned for $VAR and ${VAR}. Expansion uses the process environment at normalize time. Unknown variables expand to empty. Expansion does not apply to name, nor to the text inside qr: or pv: prefixes.
 
@@ -132,13 +178,13 @@ Verbose specs are accepted only via --multiline-specification PATH. They are not
 Each key may appear at most once per block in practice (later lines with the same key overwrite the earlier value in the parser).
 
 name (required to emit a field)
-: Output key. The same leading * and ! markers as in compact names are stripped here, with the same meaning. Alternatively secret and required may be set with the boolean keys below; if both markers and keys are used, an explicit secret= or required= key wins for that flag because the parser applies markers only when the corresponding key was not set in the block.
+: Output key. The same leading * and ! markers as in inline names are stripped here, with the same meaning. Alternatively secret and required may be set with the boolean keys below; if both markers and keys are used, an explicit secret= or required= key wins for that flag because the parser applies markers only when the corresponding key was not set in the block.
 
 prompt
 : Label shown to the user. Environment-expanded.
 
 default
-: Default value. Environment-expanded. The file: prefix opens editor mode as in compact.
+: Default value. Environment-expanded. The file: prefix opens editor mode as in inline.
 
 values
 : Comma-separated picker choices. Environment-expanded.
@@ -177,7 +223,7 @@ default-color
 : Colour spec for this field's default marker text.
 
 preview
-: fzf --preview command for values-list fields (fzf only). Same role as compact pv:.
+: fzf --preview command for values-list fields (fzf only). Same role as inline `pv:`.
 
 multiline
 : If set to a true value (typically 1), read a multi-line block instead of a single line.

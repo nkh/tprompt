@@ -117,6 +117,16 @@ Force terminal prompting (default when \-\-answers-from is absent).
 .TP
 \-\-command STR, \-\-command-file FILE
 Render a command string after collection.
+\-\-command-args FILE
+Multiline field specs (repeatable). Same format as \-\-multiline-specification.
+\-\-shell-quote
+Shell-quote each substituted value with printf %q.
+\-\-error-message
+Print error/cancel messages on stderr (default: silent).
+\-\-required-prefix STR, \-\-required-suffix STR, \-\-required-default
+Markers around required-field prompts.
+\-\-choice-color SPEC
+Colour for numbered-picker choice lines.
 Tokens: {{name}}, {{?name}}, {{?name flag}}, {{{{ for a literal {{.
 .TP
 \-\-json, \-\-json-array

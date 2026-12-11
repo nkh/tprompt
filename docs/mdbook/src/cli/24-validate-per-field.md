@@ -1,6 +1,6 @@
 # Per-field validation
 
-Compact:
+Inline:
 
 ```sh
 tprompt 'port|port|22|qr:^[0-9]+$' 'name|name|x|qr:^[A-Za-z]+$'

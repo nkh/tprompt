@@ -16,4 +16,4 @@ values-env=KNOWN_TARGETS
 
 `KNOWN_TARGETS` should contain a comma-separated list in the same shape as `values=`.
 
-These keys are the verbose-friendly way to wire CI and local environments without embedding `$VAR` in a compact line.
+These keys are the verbose-friendly way to wire CI and local environments without embedding `$VAR` in an inline line.

@@ -49,7 +49,7 @@ host=localhost
 ## Non-interactive smoke test
 
 ```sh
-tprompt --compact-from examples/ssh.compact \
+tprompt --inline-specification examples/ssh.inline \
   --answers-from examples/ssh.answers \
   --command-file examples/ssh.command
 ```

@@ -8,8 +8,8 @@ A field has at least a **name** (the key that appears in the output) and usually
 
 Those descriptions arrive in exactly one of these ways:
 
-- compact specs as command-line arguments,
-- a compact file via `--compact-from`,
+- inline specs as command-line arguments,
+- an inline file via `--inline-specification`,
 - a verbose file via `--verbose-from`,
 - or, with `--command` / `--template` and no explicit specs, auto-generated fields from `{{placeholders}}`.
 

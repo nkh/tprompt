@@ -9,7 +9,7 @@ values=git.1,git-add.1,git-commit.1
 preview=man {}
 ```
 
-Same role as compact `pv:`: fzf side preview only.
+Same role as inline `pv:`: fzf side preview only.
 
 ## sentinel=
 

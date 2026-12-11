@@ -2,7 +2,7 @@
 
 A run must obtain its field list from **exactly one** of:
 
-1. compact positional arguments,
+1. inline positional arguments,
 2. `--inline-specification`,
 3. `--multiline-specification`,
 4. auto-specs from `--command` / `--template` placeholders when no explicit specs were given.

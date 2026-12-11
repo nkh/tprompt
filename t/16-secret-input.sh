@@ -15,9 +15,10 @@ tp_run_ans 's3cr3t
 ' '*pw|Password|fallback'
 tp_eq "secret: answer verbatim" "pw=s3cr3t" "$TP_OUT"
 
+# empty answers file → default (here empty); non-required secret may be empty
 tp_run_ans_quiet '' '*pw|Password'
-tp_rc "secret: no default EOF rc" 1 "$TP_LAST_RC"
-tp_eq "secret: no default EOF no stdout" "" "$TP_OUT"
+tp_eq "secret: no default empty answers" "pw=" "$TP_OUT"
+tp_rc "secret: no default empty answers rc" 0 "$TP_LAST_RC"
 
 cf=$(mktemp /tmp/tp.cspec.XXXXXX)
 printf 'name=*pw\nprompt=Password:\ndefault=x\n' > "$cf"

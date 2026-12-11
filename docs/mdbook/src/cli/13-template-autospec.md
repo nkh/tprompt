@@ -1,6 +1,6 @@
 # Auto-specs from placeholders
 
-When you pass `--command` / `--template` (or a file variant) **without** any field specs, tprompt scans the template for placeholders and builds compact fields automatically.
+When you pass `--command` / `--template` (or a file variant) **without** any field specs, tprompt scans the template for placeholders and builds inline fields automatically.
 
 ```sh
 tprompt --command 'echo {{msg}} for {{user}}'
