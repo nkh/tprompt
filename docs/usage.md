@@ -98,7 +98,33 @@ Default: name=value lines on stdout.
 --json-array — one JSON array of those objects.
 --env — one export name='value' line per field with single-quote escaping safe for shell eval.
 --command <str> / --command-file <file> / --command-args <file> — render a template after collection. Tokens: {{name}} always; {{?name}} only if non-empty; {{?name flag}} flag+value only if non-empty; {{{{ literal {{. Mutually exclusive with --json and --env. If no specs are given, placeholders become inline fields automatically (name used as the prompt label). Values are substituted raw (for human review).  
---shell-quote — with --command, pass each substituted value through `printf %q` so the rendered string is safe to eval. Without this flag the output stays byte-identical to today.
+--shell-quote — quote **answer values** when tprompt builds the **command string** (`--command` / `--command-file` only; error if used alone). Each value substituted for `{{name}}` is passed through `printf %q` so the printed line is safe on a shell command line / `eval`. Works with any field source: positionals, `--inline-specification`, `--multiline-specification`, `--command-args`, or auto-specs. Mutually exclusive with `--json` and `--env`. Without this flag values are inserted raw.
+
+It does **not** change plain `name=value` output (no command template). It is not a substitute for `--env` (that already emits `export name='…'` with its own quoting).
+
+Example — field specs collect answers; the command file is the line those answers are quoted into:
+
+```sh
+tprompt --no-tmux --shell-quote   --command-file examples/deploy.command   --inline-specification examples/deploy.inline
+```
+
+If the user answers `token` = `secret tok`, stdout is roughly:
+
+```text
+deploy --env dev --host myhost --token secret\ tok
+```
+
+not:
+
+```text
+deploy --env dev --host myhost --token secret tok
+```
+
+(which would break as two words). This alone cannot apply shell-quoting, because there is no command template:
+
+```sh
+tprompt --inline-specification examples/deploy.inline --shell-quote   # error
+```
 
 #### `--command-args` and `--multiline-specification` share one file format
 

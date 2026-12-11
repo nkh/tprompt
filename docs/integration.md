@@ -11,7 +11,7 @@ How a caller should invoke tprompt and what it can rely on.
 - Answers: terminal (interactive), or `--answers-from` (scripted). **Do not pipe answers on stdin for automation** — that route is deprecated for scripted use.
 - Default stdout: `name=value` lines, first `=` separates name from value, values may contain `=`.
 - Optional stdout shapes: `--json`, `--json-array`, `--env`, `--command` / `--command-file`.
-- With `--command`, values are substituted raw (for human review). Pass `--shell-quote` to have each value passed through `printf %q` so the rendered string is safe to `eval`.
+- With `--command` / `--command-file`, values are substituted raw by default (for human review). Pass **`--shell-quote`** to quote each **answer** with `printf %q` as it is inserted into the command string (safe for a shell command line / `eval`). `--shell-quote` requires a command template; it does not alter plain `name=value` output. Example: `--command-file examples/deploy.command --inline-specification examples/deploy.inline --shell-quote` turns a token value `secret tok` into `secret\ tok` in the printed command.
 
 ## Answer routes (the three sources)
 

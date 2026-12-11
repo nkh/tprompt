@@ -763,9 +763,10 @@ tp_pick_numbered() {
     if [ "$multi" = 1 ]; then
         echo "Multi-select: enter indices (1-$n) and/or literal values, comma-separated. Example: 1,3 or 22,https" >&2
         printf '%s [multi]> ' "$(tp_color_name "$prompt")" >&2
+        # ret 1 = cancel (EOF); ret 2 = empty/invalid selection (retryable)
         if ! tp_read_line ""; then rm -f "$tf"; return 1; fi
         line=$TP_VAL
-        [ -z "$line" ] && { rm -f "$tf"; return 1; }
+        if [ -z "$line" ]; then rm -f "$tf"; TP_VAL=; return 2; fi
         TP_VAL=$(awk -v line="$line" -v n="$n" -v sep="$TP_OUT_SEP" '
             { idx[NR] = $0 }
             END {
@@ -784,20 +785,21 @@ tp_pick_numbered() {
             }
         ' "$tf")
         rm -f "$tf"
-        [ -n "$TP_VAL" ] && return 0 || return 1
+        [ -n "$TP_VAL" ] && return 0 || return 2
     fi
-    echo "Enter a single index from 1-$n (or press Enter/Ctrl-D to cancel)." >&2
+    echo "Enter a single index from 1-$n (empty Enter = no choice; Ctrl-D cancels)." >&2
     printf '%s [1-%s]> ' "$(tp_color_name "$prompt")" "$n" >&2
     if ! tp_read_line ""; then rm -f "$tf"; return 1; fi
     idx=$TP_VAL
+    if [ -z "$idx" ]; then rm -f "$tf"; TP_VAL=; return 2; fi
     case "$idx" in
-        ''|*[!0-9]*) rm -f "$tf"; return 1 ;;
+        *[!0-9]*) rm -f "$tf"; TP_VAL=; return 2 ;;
     esac
     if [ "$n" -gt 0 ] && [ "$idx" -ge 1 ] && [ "$idx" -le "$n" ]; then
         TP_VAL=$(sed -n "${idx}p" "$tf")
         rm -f "$tf"; return 0
     fi
-    rm -f "$tf"; return 1
+    rm -f "$tf"; TP_VAL=; return 2
 }
 
 # values picker: $1=prompt, $2=values (comma-separated), $3=multi(0/1)
@@ -832,11 +834,13 @@ tp_pick_value() {
                 fi
                 return 1
             else
-                tp_pick_numbered "$prompt" "$vals" "$multi" || return 1
+                tp_pick_numbered "$prompt" "$vals" "$multi"
+                return $?
             fi
             ;;
         numbered)
-            tp_pick_numbered "$prompt" "$vals" "$multi" || return 1
+            tp_pick_numbered "$prompt" "$vals" "$multi"
+            return $?
             ;;
         *)
             TP_VAL=$(printf '%s\n' "$vals" | { $TP_PICKER_RESOLVED; } 2>/dev/null | head -n1) || return 1
@@ -1245,15 +1249,33 @@ tp_collect() {
         fi
         if [ "$TP_MODE" = interactive ]; then
             if [ -n "$values" ] && [ "$values" != "-" ]; then
-                # Same retry policy as free-text: cancel (Esc/EOF) stops immediately;
-                # validation failure re-prompts up to rmax times (fzf and numbered).
+                # Pick returns: 0=ok, 1=cancel (EOF/Esc), 2=empty/invalid selection (retryable).
+                # Cancel stops immediately. Empty/invalid and validate failures respect --retry.
                 rmax="${retry:-$TP_RETRY}"; [ -z "$rmax" ] && rmax=0
                 attempts=0; cancel=
                 while :; do
-                    if ! tp_pick_value "$prompt" "$values" "$multi"; then cancel=1; break; fi
-                    val="$TP_VAL"
-                    if [ "$(tp_trim_resolve "$trim" "$secret")" = 1 ]; then val=$(printf '%s' "$val" | tp_trim_ws); fi
-                    if tp_check_val; then break; fi
+                    tp_pick_value "$prompt" "$values" "$multi"
+                    _prc=$?
+                    if [ "$_prc" -eq 1 ]; then cancel=1; break; fi
+                    if [ "$_prc" -eq 2 ]; then
+                        val=""
+                        TP_REASON="empty or invalid selection"
+                        if [ "$required" = 1 ] || [ -n "$default" ]; then
+                            # required or has default: empty is not a hard cancel
+                            if [ -n "$default" ] && [ "$required" != 1 ]; then
+                                val="$default"
+                                if [ "$(tp_trim_resolve "$trim" "$secret")" = 1 ]; then val=$(printf '%s' "$val" | tp_trim_ws); fi
+                                if tp_check_val; then break; fi
+                            fi
+                        else
+                            # optional, no default: treat empty as cancel
+                            cancel=1; break
+                        fi
+                    else
+                        val="$TP_VAL"
+                        if [ "$(tp_trim_resolve "$trim" "$secret")" = 1 ]; then val=$(printf '%s' "$val" | tp_trim_ws); fi
+                        if tp_check_val; then break; fi
+                    fi
                     if [ "$attempts" -lt "$rmax" ]; then
                         attempts=$((attempts + 1))
                         printf '%s; try again (%d left)\n' "$TP_REASON" "$((rmax - attempts))" >&2
@@ -1640,6 +1662,15 @@ fi
 if [ "$TP_ENV_OUT" = 1 ] && [ -n "$TP_TEMPLATE" ]; then
     tp_die "--env and --command are mutually exclusive"
 fi
+if [ "$TP_SHELL_QUOTE" = 1 ] && [ -z "$TP_TEMPLATE" ]; then
+    tp_die "--shell-quote requires --command or --command-file"
+fi
+if [ "$TP_SHELL_QUOTE" = 1 ] && [ "$TP_JSON" = 1 ]; then
+    tp_die "--shell-quote and --json are mutually exclusive"
+fi
+if [ "$TP_SHELL_QUOTE" = 1 ] && [ "$TP_ENV_OUT" = 1 ]; then
+    tp_die "--shell-quote and --env are mutually exclusive"
+fi
 
 # --- auto-specs from template tokens when no explicit specs given ---
 if [ -n "$TP_TEMPLATE" ] && [ ! -s "$TP_BSPECS" ] && [ -z "$TP_MULTILINE_SPEC" ] && [ ! -s "$TP_COMMAND_ARGS_LIST" ]; then
@@ -1930,9 +1961,11 @@ elif [ "$(tr -cd '\000' < "$TP_RES" 2>/dev/null | wc -c | tr -dc '0-9')" -eq "$N
         if [ "$TP_SHELL_QUOTE" = 1 ]; then
             # Quote every value with printf %q so the rendered command is safe to eval.
             # Empty values stay empty (optional tokens still drop correctly).
+            # NUL-separated records: printf interprets \000 in the format string as a null byte.
             _qres=$(tp_mktmp)
-            tr '\000' '\n' < "$TP_RES" | while IFS= read -r line || [ -n "$line" ]; do
-                [ -z "$line" ] && continue
+            : > "$_qres"
+            while IFS= read -r -d '' line || [ -n "${line:-}" ]; do
+                [ -z "${line:-}" ] && continue
                 n=${line%%=*}
                 v=${line#*=}
                 if [ -n "$v" ]; then
@@ -1940,8 +1973,8 @@ elif [ "$(tr -cd '\000' < "$TP_RES" 2>/dev/null | wc -c | tr -dc '0-9')" -eq "$N
                 else
                     vq=
                 fi
-                printf '%s=%s\000' "$n" "$vq"
-            done > "$_qres"
+                printf '%s=%s\000' "$n" "$vq" >> "$_qres"
+            done < "$TP_RES"
             tp_render_template "$TP_TEMPLATE" "$_qres"
         else
             tp_render_template "$TP_TEMPLATE" "$TP_RES"

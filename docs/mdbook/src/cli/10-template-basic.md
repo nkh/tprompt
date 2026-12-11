@@ -159,6 +159,33 @@ tprompt --no-tmux --retry 2 --command 'curl -s {{url}}' \
 
 ## Safe eval with --shell-quote
 
+`--shell-quote` quotes **answer values** when tprompt builds the **command string**. Each value substituted for `{{name}}` is passed through `printf %q` so the printed line is safe on a shell command line / `eval`.
+
+It requires `--command` or `--command-file` (error if used alone). It does **not** change plain `name=value` output. It is not a substitute for `--env`.
+
+Field specs collect answers; the command file (or `--command` string) is the line those answers are quoted into:
+
+```sh
+tprompt --no-tmux --shell-quote \
+  --command-file examples/deploy.command \
+  --inline-specification examples/deploy.inline
+```
+
+If the user answers `token` = `secret tok`, stdout is roughly:
+
+```text
+deploy --env dev --host myhost --token secret\ tok
+```
+
+not `deploy --env dev --host myhost --token secret tok` (which would break as two words).
+
+```sh
+# this alone cannot apply shell-quoting (no command template):
+tprompt --inline-specification examples/deploy.inline --shell-quote   # error
+```
+
+Another example:
+
 ```sh
 cmd=$(tprompt --no-tmux --shell-quote --answers-from answers.txt \
   --command 'tail -n 200 -f {{file}}' \
@@ -167,7 +194,7 @@ cmd=$(tprompt --no-tmux --shell-quote --answers-from answers.txt \
 eval "$cmd"
 ```
 
-Without `--shell-quote`, the same value is inserted raw (fine for review/paste, not for blind `eval`).
+Without `--shell-quote`, values are inserted raw (fine for review/paste, not for blind `eval`).
 
 ## Mutual exclusion
 

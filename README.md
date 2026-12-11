@@ -21,13 +21,13 @@ Leave the port empty and the `-p` flag disappears. That is the whole idea: **opt
 
 ## Why bother?
 
-| You have… | tprompt gives you… |
-| --- | --- |
-| A snippet / launcher menu | One place to ask for args before running the real command |
-| A deploy script | Interactive prompts on your laptop, `--answers-from` in CI |
-| A long SSH / kubectl / git invocation | A template with `{{placeholders}}` instead of string spaghetti |
-| Several environments | History of what you typed last time for the same field |
-| Preferences about UX | fzf when available, numbered lists when not, tmux popup optional |
+| You have…                             | tprompt gives you…                                               |
+| ---                                   | ---                                                              |
+| A snippet / launcher menu             | One place to ask for args before running the real command        |
+| A deploy script                       | Interactive prompts on your laptop, `--answers-from` in CI       |
+| A long SSH / kubectl / git invocation | A template with `{{placeholders}}` instead of string spaghetti   |
+| Several environments                  | History of what you typed last time for the same field           |
+| Preferences about UX                  | fzf when available, numbered lists when not, tmux popup optional |
 
 It is intentionally boring under the hood: bash and awk, optional fzf and tmux, no daemon, no config language beyond the field specs themselves.
 
@@ -100,14 +100,14 @@ Secret fields hide typing on the terminal. They still appear on **stdout** if yo
 
 ## Learn more
 
-| Doc | What it is |
-| --- | --- |
-| [docs/usage.md](docs/usage.md) | Options and behaviour |
-| [docs/spec-forms.md](docs/spec-forms.md) | Compact & verbose formats |
-| [docs/examples.md](docs/examples.md) | Short examples |
-| [examples/](examples/) | Runnable recipes (ssh, git, deploy, …) |
-| [docs/design.md](docs/design.md) | Why it is shaped this way |
-| [docs/mdbook/](docs/mdbook/) | Full guide (mdbook) — `mdbook serve docs/mdbook` |
+| Doc                                      | What it is                                       |
+| ---                                      | ---                                              |
+| [docs/usage.md](docs/usage.md)           | Options and behaviour                            |
+| [docs/spec-forms.md](docs/spec-forms.md) | Compact & verbose formats                        |
+| [docs/examples.md](docs/examples.md)     | Short examples                                   |
+| [examples/](examples/)                   | Runnable recipes (ssh, git, deploy, …)           |
+| [docs/design.md](docs/design.md)         | Why it is shaped this way                        |
+| [docs/mdbook/](docs/mdbook/)             | Full guide (mdbook) — `mdbook serve docs/mdbook` |
 
 Man pages: `tprompt(1)`, `tprompt-spec-forms(1)`.
 
